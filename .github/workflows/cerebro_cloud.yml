@@ -1,0 +1,49 @@
+name: Cerebro Vigilante y Arquitecto Cloud
+
+on:
+  schedule:
+    - cron: "*/25 * * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: cerebro-vigilancia-cloud
+  cancel-in-progress: false
+
+jobs:
+  vigilar-y-analizar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout repositorio
+        uses: actions/checkout@v4
+
+      - name: Configurar Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+
+      - name: Instalar dependencias
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Ejecutar Análisis Cruzado con Gemini
+        env:
+          REPO1_OWNER: ${{ secrets.REPO1_OWNER }}
+          REPO1_NAME: ${{ secrets.REPO1_NAME }}
+          REPO1_TOKEN: ${{ secrets.REPO1_TOKEN }}
+          REPO2_OWNER: ${{ secrets.REPO2_OWNER }}
+          REPO2_NAME: ${{ secrets.REPO2_NAME }}
+          REPO2_TOKEN: ${{ secrets.REPO2_TOKEN }}
+          SUPABASE_SCRAPERS_URL: ${{ secrets.SUPABASE_SCRAPERS_URL }}
+          SUPABASE_SCRAPERS_KEY: ${{ secrets.SUPABASE_SCRAPERS_KEY }}
+          SUPABASE_MAESTRO_URL: ${{ secrets.SUPABASE_MAESTRO_URL }}
+          SUPABASE_MAESTRO_KEY: ${{ secrets.SUPABASE_MAESTRO_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_API_KEY_2: ${{ secrets.GEMINI_API_KEY_2 }}
+          TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          CREAR_PR_AUTOMATICO: ${{ secrets.CREAR_PR_AUTOMATICO }}
+        run: python main_cerebro.py
