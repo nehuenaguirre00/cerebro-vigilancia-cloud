@@ -46,8 +46,9 @@ jobs:
           OPENAI_AUDITOR_ALLOW_TESTS: "false"
           AUDITOR_GITHUB_REPOSITORY: ${{ github.repository }}
           AUDITOR_GITHUB_TOKEN: ${{ github.token }}
+          AUDIT_QUESTION: ${{ inputs.question }}
         run: |
-          python -m auditor_openai --root . --question "${{ inputs.question }}"
+          python -m auditor_openai --root . --question "$AUDIT_QUESTION"
 
       - name: Upload audit reports
         if: always()
