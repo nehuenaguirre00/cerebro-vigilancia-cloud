@@ -1,4 +1,4 @@
-name: Auditor OpenAI (manual)
+name: Auditor OpenAI (requiere créditos API)
 
 on:
   workflow_dispatch:
