@@ -7,3 +7,4 @@ venv/
 .env.*
 !.env.example
 .auditor_openai/
+.auditor_integral/
