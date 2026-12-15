@@ -4,6 +4,43 @@ from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional, Tuple
 import requests
 
+ARCHIVOS_CLAVE_POR_ETIQUETA: Dict[str, List[str]] = {
+    "REPO_SCRAPERS": [
+        "core/supabase_sync.py",
+        "core/procesos.py",
+        "supervisor_guardian.py",
+        "config.py",
+    ],
+    "REPO_AUDITOR": [
+        "main_auditor.py",
+        "main.py",
+        "config.py",
+    ],
+}
+
+KEYWORDS_LOG = (
+    "[cierre limpio]",
+    "[ronda #",
+    "[maestro]",
+    "[error",
+    "[escalando al guardián]",
+    "[guardián] tienda saltada",
+    "[supabase delta]",
+    "[supabase error",
+    "[cola rotación]",
+    "[espera activa]",
+    "[watchdog]",
+    "[corte preventivo]",
+    "jsondecodeerror",
+    "57014",
+    "429",
+    "resource_exhausted",
+    "timeout",
+    "error: process completed with exit code",
+    "guardados:",
+    "supabase delta:",
+)
+
 
 def _headers(token: str) -> Dict[str, str]:
     return {
@@ -17,7 +54,6 @@ def _extraer_diagnostico_log(texto_log: str, repo_name: str) -> Tuple[str, List[
     lineas = texto_log.splitlines()
     archivos_traceback: List[str] = []
 
-    # Detectar rutas de archivos locales del repo que aparecieron en un Traceback
     patron_file = re.compile(rf'File "[^"]*{re.escape(repo_name)}/([^"]+\.py)"')
     for ln in lineas:
         m = patron_file.search(ln)
@@ -26,47 +62,31 @@ def _extraer_diagnostico_log(texto_log: str, repo_name: str) -> Tuple[str, List[
             if rel not in archivos_traceback:
                 archivos_traceback.append(rel)
 
-    # Extraer bloque Traceback completo si existe
     bloque_tb = ""
     for i, ln in enumerate(lineas):
         if "Traceback (most recent call last):" in ln:
             bloque_tb = "\n".join(lineas[max(0, i - 3) : min(len(lineas), i + 45)])
 
-    # Extraer líneas clave de métricas, errores o cierres
-    claves = []
+    claves: List[str] = []
     for ln in lineas:
         limpia = re.sub(r"^\d{4}-\d{2}-\d{2}T[\d:.]+Z\s*", "", ln).strip()
-        if any(
-            kw in limpia
-            for kw in (
-                "[CIERRE LIMPIO]",
-                "[RONDA #",
-                "[MAESTRO]",
-                "[ERROR",
-                "[ESCALANDO AL GUARDIÁN]",
-                "[GUARDIÁN] Tienda saltada",
-                "JSONDecodeError",
-                "Error: Process completed with exit code",
-                "Guardados:",
-                "Supabase delta:",
-            )
-        ):
-            claves.append(limpia[:220])
+        low = limpia.lower()
+        if any(kw in low for kw in KEYWORDS_LOG):
+            claves.append(limpia[:240])
 
     resumen_partes = []
     if bloque_tb:
         resumen_partes.append(f"--- TRACEBACK DETECTADO ---\n{bloque_tb[-3200:]}")
     if claves:
-        resumen_partes.append("--- LÍNEAS CLAVE ---\n" + "\n".join(claves[-25:]))
+        resumen_partes.append("--- LÍNEAS CLAVE ---\n" + "\n".join(claves[-35:]))
     if not resumen_partes:
-        tail = "\n".join(lineas[-35:])
+        tail = "\n".join(lineas[-40:])
         resumen_partes.append(f"--- ÚLTIMAS LÍNEAS ---\n{tail[-2500:]}")
 
     return "\n\n".join(resumen_partes), archivos_traceback
 
 
 def obtener_archivo_repo(owner: str, repo: str, token: str, ruta_archivo: str) -> Optional[Tuple[str, str]]:
-    """Devuelve (contenido_utf8, sha) del archivo en la rama main."""
     url = f"https://api.github.com/repos/{owner}/{repo}/contents/{ruta_archivo}?ref=main"
     try:
         r = requests.get(url, headers=_headers(token), timeout=15)
@@ -89,26 +109,31 @@ def inspeccionar_repositorio(etiqueta: str, owner: str, repo: str, token: str) -
     resultado: Dict[str, Any] = {
         "etiqueta": etiqueta,
         "repo": f"{owner}/{repo}",
+        "minutos_desde_ultima_corrida": None,
+        "corridas_simultaneas_activas": 0,
         "corridas_recientes": [],
         "corridas_colgadas": [],
         "ultimos_commits": [],
         "logs_relevantes": [],
-        "codigo_archivos_con_error": {},
+        "codigo_archivos_revisados": {},
     }
 
-    # 1) Últimas 6 ejecuciones de GitHub Actions
     try:
-        r_runs = requests.get(f"{base}/actions/runs?per_page=6", headers=hdr, timeout=15)
-        runs = (r_runs.json().get("workflow_runs") or []) if r_runs.status_code == 200 else []
+        r_runs = requests.get(f"{base}/actions/runs?per_page=8", headers=hdr, timeout=15)
+        if r_runs.status_code != 200:
+            resultado["error"] = f"GitHub API HTTP {r_runs.status_code}"
+            return resultado
+        runs = r_runs.json().get("workflow_runs") or []
     except Exception as e:
         resultado["error"] = f"Error leyendo workflow_runs: {e}"
         return resultado
 
     ahora = datetime.now(timezone.utc)
     archivos_sospechosos: List[str] = []
-    logs_descargados = 0
+    logs_completados_descargados = 0
+    activas = 0
 
-    for run in runs:
+    for idx, run in enumerate(runs):
         run_id = run.get("id")
         status = run.get("status")
         conclusion = run.get("conclusion")
@@ -118,14 +143,20 @@ def inspeccionar_repositorio(etiqueta: str, owner: str, repo: str, token: str) -
         duracion_min = 0.0
         try:
             t0 = datetime.fromisoformat(created_at.replace("Z", "+00:00"))
+            if idx == 0:
+                resultado["minutos_desde_ultima_corrida"] = round((ahora - t0).total_seconds() / 60.0, 1)
             t1 = ahora if status == "in_progress" else datetime.fromisoformat(updated_at.replace("Z", "+00:00"))
             duracion_min = round((t1 - t0).total_seconds() / 60.0, 1)
         except Exception:
             pass
 
+        if status in ("in_progress", "queued"):
+            activas += 1
+
         info_run = {
             "run_id": run_id,
             "workflow": run.get("name"),
+            "event": run.get("event"),
             "status": status,
             "conclusion": conclusion,
             "duracion_min": duracion_min,
@@ -137,9 +168,8 @@ def inspeccionar_repositorio(etiqueta: str, owner: str, repo: str, token: str) -
         if status == "in_progress" and duracion_min > 25.0:
             resultado["corridas_colgadas"].append(info_run)
 
-        # Descargar log de corridas fallidas (hasta 2) y de la última exitosa (1)
         es_fallo = conclusion in ("failure", "timed_out", "cancelled")
-        if status == "completed" and logs_descargados < 3 and (es_fallo or logs_descargados == 0):
+        if status == "completed" and (es_fallo or logs_completados_descargados < 2) and len(resultado["logs_relevantes"]) < 4:
             try:
                 r_jobs = requests.get(f"{base}/actions/runs/{run_id}/jobs", headers=hdr, timeout=15)
                 jobs = (r_jobs.json().get("jobs") or []) if r_jobs.status_code == 200 else []
@@ -164,18 +194,21 @@ def inspeccionar_repositorio(etiqueta: str, owner: str, repo: str, token: str) -
                         for a in archivos_tb:
                             if a not in archivos_sospechosos:
                                 archivos_sospechosos.append(a)
-                        logs_descargados += 1
+                        if not es_fallo:
+                            logs_completados_descargados += 1
             except Exception as e_log:
                 resultado["logs_relevantes"].append({"run_id": run_id, "error_log": str(e_log)})
 
-    # 2) Descargar el código fuente exacto de los archivos que tiraron Traceback
-    for ruta_py in archivos_sospechosos[:3]:
+    resultado["corridas_simultaneas_activas"] = activas
+
+    # Auditar archivos con Traceback + archivos centrales de arquitectura
+    rutas_a_auditar = list(dict.fromkeys(archivos_sospechosos + ARCHIVOS_CLAVE_POR_ETIQUETA.get(etiqueta, [])))
+    for ruta_py in rutas_a_auditar[:5]:
         obtenido = obtener_archivo_repo(owner, repo, token, ruta_py)
         if obtenido:
             contenido, _sha = obtenido
-            resultado["codigo_archivos_con_error"][ruta_py] = contenido[:16000]
+            resultado["codigo_archivos_revisados"][ruta_py] = contenido[:11000]
 
-    # 3) Últimos 5 commits para correlacionar cambios con resultados
     try:
         r_com = requests.get(f"{base}/commits?per_page=5", headers=hdr, timeout=15)
         if r_com.status_code == 200:
@@ -205,7 +238,6 @@ def crear_pull_request_parche(
     titulo_pr: str,
     cuerpo_pr: str,
 ) -> Optional[str]:
-    """Crea una rama nueva, aplica el parche validando sintaxis Python y abre un PR listo para aprobar."""
     if not (owner and repo and token and archivo_objetivo and codigo_antes.strip() and codigo_despues.strip()):
         return None
 
@@ -228,7 +260,6 @@ def crear_pull_request_parche(
     hdr = _headers(token)
 
     try:
-        # Obtener SHA de main
         r_ref = requests.get(f"{base}/git/ref/heads/main", headers=hdr, timeout=15)
         if r_ref.status_code != 200:
             return None
