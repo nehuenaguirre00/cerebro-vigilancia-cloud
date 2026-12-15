@@ -63,6 +63,6 @@ Se agrega `auditor_integral`, un auditor independiente por etapas que utiliza Ge
 - Memoria SQLite por commit; informes JSON y Markdown en `.auditor_integral/reports/`.
 - Metodología persistente en `auditor_integral/knowledge/metodologia_auditoria.md`.
 - Solo lectura; no ejecuta código del proyecto ni aplica correcciones automáticamente.
-- Los archivos excluidos o demasiado grandes, pruebas dinámicas, comportamiento real en producción y áreas sin evidencia se declaran como no verificadas. La memoria SQLite de un runner efímero debe persistirse aparte para sobrevivir entre ejecuciones.
+- Los archivos excluidos o demasiado grandes, pruebas dinámicas, comportamiento real en producción y áreas sin evidencia se declaran como no verificadas. El workflow restaura y guarda el directorio de auditoría mediante GitHub Actions Cache, por lo que conserva memoria entre ejecuciones mientras el caché siga disponible (GitHub aplica políticas de expiración y límites). Los informes también se publican como artefactos descargables.
 
 La memoria registra informes; no entrena el modelo ni elimina los límites de contexto o cuota de Gemini. La auditoría asistida por IA no sustituye análisis especializados ni revisión humana.
