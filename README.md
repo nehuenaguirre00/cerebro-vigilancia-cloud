@@ -42,3 +42,27 @@ El workflow existente de Gemini no se modifica ni depende de OpenAI. Para una au
 ### Limitaciones de esta primera versión
 
 La memoria es local al runner/host, no compartida entre ejecuciones efímeras salvo que se persista el directorio de auditoría. Los logs de Actions requieren token de lectura. No se ha validado una llamada con clave real ni la disponibilidad del modelo configurado en la cuenta.
+
+## Auditoría integral gratuita con Gemini
+
+Se agrega `auditor_integral`, un auditor independiente por etapas que utiliza Gemini API (cuota gratuita sujeta a límites y disponibilidad de Google). No requiere OpenAI API ni modifica el workflow operativo de vigilancia.
+
+### Ejecución
+
+1. Crear una clave en [Google AI Studio](https://aistudio.google.com/) y guardarla localmente como `GEMINI_API_KEY` o en GitHub Secrets con ese nombre.
+2. Instalar: `pip install google-genai 'pydantic>=2.0'`.
+3. Ejecutar: `python -m auditor_integral --root .`.
+4. En GitHub, abrir Actions y ejecutar **Auditoría integral gratuita (Gemini)** manualmente desde la rama `integracion-openai-auditor`.
+
+`GEMINI_AUDIT_MODELS` permite configurar modelos separados por coma; por defecto intenta `gemini-2.5-flash` y luego `gemini-2.0-flash`. La disponibilidad real depende de las cuotas y catálogo vigente de Google.
+
+### Método y límites
+
+- Inventario de hasta 500 archivos de texto, excluyendo secretos, binarios, cachés y entornos virtuales.
+- Comprobaciones locales de sintaxis Python y patrones sospechosos; después revisión de IA por lotes pequeños y síntesis global.
+- Memoria SQLite por commit; informes JSON y Markdown en `.auditor_integral/reports/`.
+- Metodología persistente en `auditor_integral/knowledge/metodologia_auditoria.md`.
+- Solo lectura; no ejecuta código del proyecto ni aplica correcciones automáticamente.
+- Los archivos excluidos o demasiado grandes, pruebas dinámicas, comportamiento real en producción y áreas sin evidencia se declaran como no verificadas. La memoria SQLite de un runner efímero debe persistirse aparte para sobrevivir entre ejecuciones.
+
+La memoria registra informes; no entrena el modelo ni elimina los límites de contexto o cuota de Gemini. La auditoría asistida por IA no sustituye análisis especializados ni revisión humana.
