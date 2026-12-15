@@ -5,7 +5,7 @@ from pathlib import Path
 IGNORAR={'.git','.venv','venv','env','__pycache__','node_modules','dist','build','.pytest_cache','.mypy_cache','.ruff_cache','.auditor_openai','.auditor_integral'}
 EXT={'.py','.md','.rst','.txt','.toml','.yaml','.yml','.json','.ini','.cfg','.conf','.sql','.sh','.html','.js','.ts','.tsx','.jsx','.css','.lock'}
 SECRET_NAMES={'.env','.env.local','.env.production','credentials.json','id_rsa','id_ed25519'}
-PATTERNS=[('possible_secret',re.compile(r"(?i)(api[_-]?key|secret|token|password)\\s*[:=]\\s*['\"][^'\"]{12,}['\"]")),('private_key',re.compile(r'-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----')),('debug_mode',re.compile(r'(?i)(debug\\s*=\\s*true|FLASK_DEBUG\\s*=\\s*1)'))]
+PATTERNS=[('possible_secret',re.compile(r"(?i)(api[_-]?key|secret|token|password)\s*[:=]\s*['\"][^'\"]{12,}['\"]")),('private_key',re.compile(r'-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----')),('debug_mode',re.compile(r'(?i)(debug\s*=\s*true|FLASK_DEBUG\s*=\s*1)'))]
 def sensible(p):
  n=p.name.lower()
  return not (n in SECRET_NAMES or (n.startswith('.env') and n not in {'.env.example','.env.template'}) or n.endswith(('.pem','.key','.p12','.pfx')) or any(x.lower() in {'secrets','credentials','private'} for x in p.parts))
