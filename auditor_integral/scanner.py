@@ -15,7 +15,7 @@ def collect(root,max_files=500,max_bytes=60000):
   try: rel=p.relative_to(root)
   except ValueError: continue
   if any(x in IGNORAR for x in rel.parts) or p.is_symlink() or not p.is_file() or not sensible(rel): continue
-  if p.name not in {'Dockerfile','Makefile','.gitignore'} and p.suffix.lower() not in EXT: continue
+  if p.name not in {'Dockerfile','Makefile','.gitignore','.env.example','.env.template'} and p.suffix.lower() not in EXT: continue
   if len(items)>=max_files: skipped.append('Se alcanzó el límite de archivos'); break
   try:
    size=p.stat().st_size
