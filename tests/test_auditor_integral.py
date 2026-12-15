@@ -1,7 +1,21 @@
 import tempfile, unittest
 from pathlib import Path
 from auditor_integral.scanner import collect, static_checks
+from auditor_integral.engine import AuditorIntegral
+from auditor_integral.models import Sintesis
 class Tests(unittest.TestCase):
+ def test_gemini_uses_json_mode_without_unsupported_response_schema(self):
+  class Response:
+   text='{"estado":"HEALTHY","resumen":"ok","areas_cubiertas":[],"areas_no_verificadas":[],"prioridades":[]}'
+  class Models:
+   def generate_content(self, **kwargs):
+    self.kwargs=kwargs
+    assert kwargs['config'].response_mime_type == 'application/json'
+    assert kwargs['config'].response_schema is None
+    return Response()
+  auditor=AuditorIntegral.__new__(AuditorIntegral); auditor.client=type('Client',(),{})(); auditor.client.models=Models(); auditor.models=['fake-model']
+  data,model=auditor.generate('prompt',Sintesis)
+  self.assertEqual(model,'fake-model'); self.assertEqual(data['estado'],'HEALTHY')
  def test_secret_and_venv_excluded(self):
   with tempfile.TemporaryDirectory() as t:
    r=Path(t); (r/'.env').write_text('TOKEN=secret'); (r/'.env.example').write_text('TOKEN='); (r/'.venv').mkdir(); (r/'.venv'/'bad.py').write_text('x')
