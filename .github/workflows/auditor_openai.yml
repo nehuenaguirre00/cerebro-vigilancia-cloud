@@ -24,6 +24,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
         with:
+          ref: integracion-openai-auditor
           fetch-depth: 0
 
       - name: Python 3.11
