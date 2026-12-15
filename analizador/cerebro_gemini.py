@@ -6,9 +6,9 @@ from core.gemini_client import consultar_gemini
 
 class PropuestaCambioCritico(BaseModel):
     id_unico: str = Field(
-        description="Slug corto y estable del problema para evitar duplicados (ej: 'repo1_jsondecode_memoria_evolutiva', 'cola_auditoria_atrasada')"
+        description="Slug corto y estable del problema para evitar duplicados"
     )
-    severidad: str = Field(description="'CRITICO' (rompe ejecución/continuidad) o 'IMPORTANTE' (cuello de botella o pérdida fuerte de calidad)")
+    severidad: str = Field(description="'CRITICO' o 'IMPORTANTE'")
     sistema_afectado: str = Field(description="'REPO_SCRAPERS', 'REPO_AUDITOR', 'SUPABASE' o 'ARQUITECTURA'")
     titulo: str = Field(description="Título directo del hallazgo en máximo 80 caracteres")
     diagnostico_cruzado: str = Field(
@@ -17,11 +17,11 @@ class PropuestaCambioCritico(BaseModel):
     impacto_continuidad: str = Field(description="Qué pasa si no se aplica este cambio")
     archivo_objetivo: str = Field(
         default="",
-        description="Ruta relativa exacta del archivo en el repo si aplica parche de código (ej: 'core/memoria_evolutiva.py')",
+        description="Ruta relativa exacta del archivo en el repo si aplica parche de código",
     )
     codigo_antes: str = Field(
         default="",
-        description="Bloque literal exacto presente en `codigo_archivos_con_error` (solo si el archivo fue proporcionado)",
+        description="Bloque literal exacto presente en `codigo_archivos_revisados`",
     )
     codigo_despues: str = Field(
         default="",
@@ -32,7 +32,7 @@ class PropuestaCambioCritico(BaseModel):
 class InformeCerebro(BaseModel):
     estado_general: str = Field(description="'SALUDABLE', 'DEGRADADO' o 'CRITICO'")
     requiere_alerta_telegram: bool = Field(
-        description="True SOLO si hay fallos reales, riesgo de detener la continuidad, cuellos de botella graves o mejoras críticas. False si todo opera normal."
+        description="True si hay fallos, estancamiento de datos nuevos, disparadores detenidos, cuellos de botella o bugs lógicos en el código revisado."
     )
     resumen_ejecutivo: str = Field(description="Resumen de 2 líneas del pulso conjunto Scraper + Auditor + Supabase")
     propuestas: List[PropuestaCambioCritico] = Field(default_factory=list)
@@ -53,16 +53,18 @@ def analizar_ecosistema_completo(
 
     prompt = (
         "Eres el Arquitecto Principal y SRE autónomo de un pipeline de datos distribuido en la nube.\n"
-        "Tienes visibilidad total sobre:\n"
-        "1. REPO #1 (`scraper-normalizador-cloud-test`): genera scrapers con Gemini y sube productos crudos a Supabase #1.\n"
-        "2. REPO #2 (`auditor-normalizador-cloud`): limpia marcas y categorías usando plantillas de Supabase #2 + Gemini y actualiza `pipeline_estado`.\n"
-        "3. SUPABASE #1 Y #2: métricas en tiempo real de productos, backlog sin auditar (`auditado=false`), tiendas activas, diccionario maestro y estado compartido.\n\n"
-        "TU MISIÓN:\n"
-        "- Cruzar logs, tracebacks, últimos commits y métricas de base de datos de ambos repositorios.\n"
-        "- Detectar cualquier error que amenace la continuidad 24/7 (ej. crashes en cierre limpio, race conditions, corridas colgadas >25 min, fallos de esquema Supabase, saturación de API, o acumulación creciente de `pendientes_auditoria`).\n"
-        "- REGLA DE ORO ANTI-RUIDO: NO inventes alertas ni reportes mejoras estéticas menores. Si ambos sistemas están corriendo sin errores críticos ni cuellos de botella graves, pon `requiere_alerta_telegram = false` y `propuestas = []`.\n"
-        "- Si detectas un fallo en un archivo cuyo código fuente aparece en `codigo_archivos_con_error`, incluí `archivo_objetivo`, `codigo_antes` (literal exacto) y `codigo_despues` (solución robusta en Python 3.11).\n\n"
-        f"TELEMETRÍA COMPLETA:\n{json.dumps(contexto, ensure_ascii=False, separators=(',', ':'))}"
+        "Tienes visibilidad completa de:\n"
+        "1. REPO #1 (`scraper-normalizador-cloud-test`): genera y ejecuta scrapers y sube productos a Supabase #1.\n"
+        "2. REPO #2 (`auditor-normalizador-cloud`): normaliza marcas y categorías usando Supabase #2 + Gemini.\n"
+        "3. SUPABASE #1 Y #2: crecimiento neto, velocidad por hora, backlog sin auditar (`auditado=false` y `auditado=null`) y cola de ejecución.\n\n"
+        "AUDITORÍA OBLIGATORIA (NO PASES NADA POR ALTO):\n"
+        "- Disparadores detenidos: si `minutos_desde_ultima_corrida` > 45 min en cualquiera de los repos, alerta que el disparador (Apps Script / Cron) se detuvo.\n"
+        "- Estancamiento silencioso: si `ciclos_consecutivos_sin_crecimiento` >= 3 o si `productos_tocados_ultima_1h` es alto pero `delta_neto_productos` es 0 (los scrapers re-escriben lo mismo sin sumar EANs nuevos), repórtalo como `CRITICO`.\n"
+        "- Registros invisibles: si `ocultos_auditado_null` > 0, alerta de inmediato porque el auditor los ignora.\n"
+        "- Auditor bloqueado: si `pendientes_auditoria` > 100 y `productos_auditados_ultima_1h` == 0, o si hay `corridas_simultaneas_activas` > 1 en el auditor, repórtalo.\n"
+        "- Auditoría de código fuente: revisa `codigo_archivos_revisados` buscando race conditions, upserts que no resetean `auditado=False`, timeouts o bloqueos de concurrencia. Si encuentras un fallo real, entrega `archivo_objetivo`, `codigo_antes` (literal exacto) y `codigo_despues`.\n"
+        "- Solo pon `requiere_alerta_telegram = false` si ambos repos corrieron hace menos de 45 min, entran productos nuevos reales y el auditor los procesa sin errores.\n\n"
+        f"TELEMETÍA COMPLETA:\n{json.dumps(contexto, ensure_ascii=False, separators=(',', ':'))}"
     )
 
     raw_json, modelo_usado = consultar_gemini(prompt, schema_cls=InformeCerebro)
