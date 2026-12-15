@@ -29,9 +29,14 @@ class AuditorIntegral:
         errors = []
         for model in self.models:
             try:
-                response = self.client.models.generate_content(model=model, contents=prompt, config=types.GenerateContentConfig(system_instruction=SYSTEM, temperature=0.1, response_mime_type='application/json', response_schema=schema))
+                response = self.client.models.generate_content(model=model, contents=prompt, config=types.GenerateContentConfig(system_instruction=SYSTEM, temperature=0.1, response_mime_type='application/json'))
                 if not response.text: raise ValueError('respuesta vacía')
-                return json.loads(response.text), model
+                payload = json.loads(response.text)
+                # Validar localmente con Pydantic. Evitamos enviar JSON Schema generado
+                # por Pydantic a Gemini: ciertos esquemas incluyen additionalProperties,
+                # campo que la API Gemini rechaza como INVALID_ARGUMENT.
+                validated = schema.model_validate(payload)
+                return validated.model_dump(), model
             except Exception as exc: errors.append(f'{model}: {type(exc).__name__}: {str(exc)[:180]}')
         raise AuditorIntegralError('Gemini no pudo completar la fase: ' + ' | '.join(errors))
 
