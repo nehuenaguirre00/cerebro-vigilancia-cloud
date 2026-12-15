@@ -1,0 +1,59 @@
+name: Auditoría integral gratuita (Gemini)
+
+on:
+  workflow_dispatch:
+    inputs:
+      question:
+        description: Objetivo adicional de auditoría
+        required: false
+        default: Auditoría integral completa del sistema
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: auditoria-integral-gemini-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout auditoría integral
+        uses: actions/checkout@v4
+        with:
+          ref: integracion-openai-auditor
+          fetch-depth: 0
+      - name: Restore audit memory
+        uses: actions/cache@v4
+        with:
+          path: .auditor_integral/
+          key: auditor-integral-${{ github.repository }}-${{ github.run_id }}
+          restore-keys: |
+            auditor-integral-${{ github.repository }}-
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: pip
+      - name: Install Gemini auditor dependencies
+        run: python -m pip install --upgrade pip && pip install google-genai 'pydantic>=2.0'
+      - name: Compile auditor
+        run: python -m compileall -q auditor_integral
+      - name: Run staged Gemini audit
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_AUDIT_MODELS: ${{ vars.GEMINI_AUDIT_MODELS || 'gemini-2.5-flash,gemini-2.0-flash' }}
+          GEMINI_AUDIT_DIR: .auditor_integral
+          AUDIT_QUESTION: ${{ inputs.question }}
+        run: python -m auditor_integral --root . --question "$AUDIT_QUESTION"
+      - name: Upload reports and memory
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: auditoria-integral-gemini-${{ github.run_id }}
+          path: .auditor_integral/
+          if-no-files-found: warn
+          retention-days: 30
