@@ -84,15 +84,42 @@ def _detectar_alertas_duras(
             )
             continue
         mins = rep.get("minutos_desde_ultima_corrida")
+        if etiqueta == "REPO_AUDITOR":
+            # No contar PRs ni workflow_dispatch como señal de vida del cron.
+            mins = rep.get("minutos_desde_ultima_corrida_programada")
+            if mins is None:
+                detalle = rep.get("error_corridas_programadas") or (
+                    "GitHub no devolvió ninguna ejecución del evento schedule."
+                )
+                duras.append(
+                    PropuestaCambioCritico(
+                        id_unico="hard_auditor_schedule_sin_evidencia",
+                        severidad="CRITICO",
+                        sistema_afectado=etiqueta,
+                        titulo="No se encontró una ejecución programada del auditor",
+                        diagnostico_cruzado=detalle,
+                        impacto_continuidad="Cerebro no puede confirmar que el cron del auditor esté funcionando.",
+                    )
+                )
+                continue
+            titulo_disparador = "Cron programado del auditor"
+        else:
+            titulo_disparador = f"Disparador detenido en {etiqueta}"
+
         if isinstance(mins, (int, float)) and mins > MAX_MINUTOS_SIN_CORRIDA:
+            ultima = rep.get("ultima_corrida_programada") or {}
+            url_run = ultima.get("url") or ""
             duras.append(
                 PropuestaCambioCritico(
                     id_unico=f"hard_trigger_muerto_{etiqueta.lower()}",
                     severidad="CRITICO",
                     sistema_afectado=etiqueta,
-                    titulo=f"Disparador detenido en {etiqueta} ({mins} min sin correr)",
-                    diagnostico_cruzado=f"La última ejecución inició hace {mins} minutos (tope: {MAX_MINUTOS_SIN_CORRIDA} min).",
-                    impacto_continuidad="El pipeline dejó de ejecutarse automáticamente (revisar Google Apps Script / cron).",
+                    titulo=f"{titulo_disparador} ({mins} min sin correr)",
+                    diagnostico_cruzado=(
+                        f"La última ejecución relevante inició hace {mins} minutos "
+                        f"(tope: {MAX_MINUTOS_SIN_CORRIDA} min). {url_run}"
+                    ),
+                    impacto_continuidad="El pipeline dejó de ejecutarse automáticamente; revisar el cron/workflow.",
                 )
             )
 
@@ -188,6 +215,19 @@ def ejecutar_vigilancia_central() -> None:
 
     t_sb = inspeccionar_ambos_supabase()
     historial = cargar_historial_cerebro()
+
+    print(
+        f"[GITHUB TARGETS] Scrapers={REPO1_OWNER}/{REPO1_NAME} | "
+        f"Auditor vigente={REPO2_OWNER}/{REPO2_NAME}",
+        flush=True,
+    )
+    print(
+        "[AUDITOR SCHEDULE] "
+        f"última corrida programada hace "
+        f"{t_repo2.get('minutos_desde_ultima_corrida_programada', 'SIN DATO')} min | "
+        f"run={((t_repo2.get('ultima_corrida_programada') or {}).get('url') or 'sin URL')}",
+        flush=True,
+    )
 
     s1 = t_sb.get("scrapers_db", {})
     print(
