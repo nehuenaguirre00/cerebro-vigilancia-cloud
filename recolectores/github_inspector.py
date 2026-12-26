@@ -13,8 +13,10 @@ ARCHIVOS_CLAVE_POR_ETIQUETA: Dict[str, List[str]] = {
     ],
     "REPO_AUDITOR": [
         "main_auditor.py",
-        "main.py",
-        "config.py",
+        "core/supabase_dual.py",
+        "core/config.py",
+        "auditor/saneador_marcas.py",
+        "auditor/normalizador_categorias.py",
     ],
 }
 
@@ -129,6 +131,50 @@ def inspeccionar_repositorio(etiqueta: str, owner: str, repo: str, token: str) -
         return resultado
 
     ahora = datetime.now(timezone.utc)
+    # Para el auditor interesa el cron real, no una ejecución manual o de PR.
+    # Primero reutilizamos el listado reciente y consultamos el filtro schedule
+    # solo cuando no aparece ningún evento programado entre esas corridas.
+    resultado["ultima_corrida_programada"] = None
+    resultado["minutos_desde_ultima_corrida_programada"] = None
+    corridas_programadas = [run for run in runs if run.get("event") == "schedule"]
+    if not corridas_programadas:
+        try:
+            r_schedule = requests.get(
+                f"{base}/actions/runs?event=schedule&per_page=1",
+                headers=hdr,
+                timeout=15,
+            )
+            if r_schedule.status_code == 200:
+                corridas_programadas = r_schedule.json().get("workflow_runs") or []
+            else:
+                resultado["error_corridas_programadas"] = (
+                    f"GitHub API HTTP {r_schedule.status_code} al consultar eventos schedule"
+                )
+        except Exception as e_schedule:
+            resultado["error_corridas_programadas"] = (
+                f"Error leyendo ejecuciones schedule: {e_schedule}"
+            )
+
+    if corridas_programadas:
+        ultima_programada = corridas_programadas[0]
+        resultado["ultima_corrida_programada"] = {
+            "run_id": ultima_programada.get("id"),
+            "status": ultima_programada.get("status"),
+            "conclusion": ultima_programada.get("conclusion"),
+            "inicio": ultima_programada.get("created_at"),
+            "url": ultima_programada.get("html_url"),
+        }
+        try:
+            inicio_programada = datetime.fromisoformat(
+                str(ultima_programada.get("created_at") or "").replace("Z", "+00:00")
+            )
+            resultado["minutos_desde_ultima_corrida_programada"] = round(
+                (ahora - inicio_programada).total_seconds() / 60.0, 1
+            )
+        except (TypeError, ValueError):
+            resultado["error_corridas_programadas"] = (
+                "La última ejecución schedule no contiene created_at válido."
+            )
     archivos_sospechosos: List[str] = []
     logs_completados_descargados = 0
     activas = 0

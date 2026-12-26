@@ -10,8 +10,8 @@ REPO1_NAME = os.getenv("REPO1_NAME", "scraper-normalizador-cloud-test").strip()
 REPO1_TOKEN = os.getenv("REPO1_TOKEN", "").strip()
 
 # Repo #2: Auditor y Normalizador
-REPO2_OWNER = os.getenv("REPO2_OWNER", "nehuenaguirre1998").strip()
-REPO2_NAME = os.getenv("REPO2_NAME", "auditor-normalizador-cloud").strip()
+REPO2_OWNER = os.getenv("REPO2_OWNER", "nehuenaguirre2002").strip()
+REPO2_NAME = os.getenv("REPO2_NAME", "auditor").strip()
 REPO2_TOKEN = os.getenv("REPO2_TOKEN", "").strip()
 
 # Repo #3 (Opcional): Extractor de URLs por EAN

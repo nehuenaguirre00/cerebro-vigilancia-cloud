@@ -34,8 +34,10 @@ jobs:
           REPO1_OWNER: ${{ secrets.REPO1_OWNER }}
           REPO1_NAME: ${{ secrets.REPO1_NAME }}
           REPO1_TOKEN: ${{ secrets.REPO1_TOKEN }}
-          REPO2_OWNER: ${{ secrets.REPO2_OWNER }}
-          REPO2_NAME: ${{ secrets.REPO2_NAME }}
+          # Destino fijo: el auditor vigente vive en otra cuenta de GitHub.
+          # No usar los Secrets REPO2_OWNER/REPO2_NAME legacy.
+          REPO2_OWNER: nehuenaguirre2002
+          REPO2_NAME: auditor
           REPO2_TOKEN: ${{ secrets.REPO2_TOKEN }}
           SUPABASE_SCRAPERS_URL: ${{ secrets.SUPABASE_SCRAPERS_URL }}
           SUPABASE_SCRAPERS_KEY: ${{ secrets.SUPABASE_SCRAPERS_KEY }}
