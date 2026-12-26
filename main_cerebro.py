@@ -107,7 +107,11 @@ def _detectar_alertas_duras(
             titulo_disparador = f"Disparador detenido en {etiqueta}"
 
         if isinstance(mins, (int, float)) and mins > MAX_MINUTOS_SIN_CORRIDA:
-            ultima = rep.get("ultima_corrida_programada") or {}
+            if etiqueta == "REPO_AUDITOR":
+                ultima = rep.get("ultima_corrida_programada") or {}
+            else:
+                corridas = rep.get("corridas_recientes") or []
+                ultima = corridas[0] if corridas else {}
             url_run = ultima.get("url") or ""
             duras.append(
                 PropuestaCambioCritico(
