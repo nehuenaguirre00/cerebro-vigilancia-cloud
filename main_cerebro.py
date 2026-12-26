@@ -221,10 +221,13 @@ def ejecutar_vigilancia_central() -> None:
         f"Auditor vigente={REPO2_OWNER}/{REPO2_NAME}",
         flush=True,
     )
+    edad_schedule = t_repo2.get("minutos_desde_ultima_corrida_programada")
+    edad_schedule_txt = (
+        f"{edad_schedule} min" if isinstance(edad_schedule, (int, float)) else "SIN DATO"
+    )
     print(
         "[AUDITOR SCHEDULE] "
-        f"última corrida programada hace "
-        f"{t_repo2.get('minutos_desde_ultima_corrida_programada', 'SIN DATO')} min | "
+        f"última corrida programada hace {edad_schedule_txt} | "
         f"run={((t_repo2.get('ultima_corrida_programada') or {}).get('url') or 'sin URL')}",
         flush=True,
     )
