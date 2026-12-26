@@ -47,6 +47,55 @@ class CurrentAuditorTargetTests(unittest.TestCase):
         self.assertIn("[GITHUB TARGETS]", main)
         self.assertIn("[AUDITOR SCHEDULE]", main)
 
+    def test_auditor_manual_run_does_not_hide_stale_schedule(self):
+        from main_cerebro import _detectar_alertas_duras
+
+        repos = {
+            "repo1": {"minutos_desde_ultima_corrida": 2},
+            "repo2": {
+                "minutos_desde_ultima_corrida": 2,
+                "minutos_desde_ultima_corrida_programada": 60,
+                "ultima_corrida_programada": {"url": "https://example.test/scheduled-run"},
+            },
+        }
+        supabase = {"scrapers_db": {}, "maestro_db": {}}
+        alerts = _detectar_alertas_duras(repos["repo1"], repos["repo2"], supabase)
+
+        auditor_alerts = [a for a in alerts if a.id_unico == "hard_trigger_muerto_repo_auditor"]
+        self.assertEqual(len(auditor_alerts), 1)
+        self.assertIn("60 min", auditor_alerts[0].titulo)
+        self.assertIn("scheduled-run", auditor_alerts[0].diagnostico_cruzado)
+
+    def test_recent_manual_run_does_not_create_false_auditor_healthy_signal(self):
+        from main_cerebro import _detectar_alertas_duras
+
+        repos = {
+            "repo1": {"minutos_desde_ultima_corrida": 2},
+            "repo2": {
+                "minutos_desde_ultima_corrida": 1,
+                "minutos_desde_ultima_corrida_programada": 20,
+                "ultima_corrida_programada": {"url": "https://example.test/scheduled-run"},
+            },
+        }
+        supabase = {"scrapers_db": {}, "maestro_db": {}}
+        alerts = _detectar_alertas_duras(repos["repo1"], repos["repo2"], supabase)
+        self.assertNotIn("hard_trigger_muerto_repo_auditor", [a.id_unico for a in alerts])
+
+    def test_missing_auditor_schedule_is_reported_as_unverified(self):
+        from main_cerebro import _detectar_alertas_duras
+
+        repos = {
+            "repo1": {"minutos_desde_ultima_corrida": 2},
+            "repo2": {
+                "minutos_desde_ultima_corrida": 1,
+                "minutos_desde_ultima_corrida_programada": None,
+            },
+        }
+        supabase = {"scrapers_db": {}, "maestro_db": {}}
+        alerts = _detectar_alertas_duras(repos["repo1"], repos["repo2"], supabase)
+        self.assertIn("hard_auditor_schedule_sin_evidencia", [a.id_unico for a in alerts])
+
+
 
 if __name__ == "__main__":
     unittest.main()
